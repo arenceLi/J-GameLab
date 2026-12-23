@@ -1,5 +1,7 @@
 # 小小造梦局 · GameLab v3
 
+Jeffrey's Game Lab
+
 ## 使用与升级
 
 这是面向现有 Grok Build 项目的六个项目级技能和协作规则。家长操作，孩子口述、上传去除个人信息的画、试玩，再按建议决定要不要改。解压后打开同时含 AGENTS.md、templates 和隐藏目录 .agents 的项目根。无需另建聊天网页。
