@@ -258,18 +258,18 @@
     function makeBoards() {
       return [
         { id: "P1", x: 400, y: 2520, w: 460, h: 28, shake: 4.0 },
-        { id: "P2", x: 220, y: 2360, w: 280, h: 28, shake: 2.8 },
+        { id: "P2", x: 220, y: 2360, w: 280, h: 28, shake: 3.2 },
         { id: "P3", x: 560, y: 2200, w: 180, h: 28, shake: 3.0 },
         { id: "P4", x: 280, y: 2040, w: 420, h: 28, shake: 3.0 },
-        { id: "P5", x: 720, y: 1880, w: 180, h: 28, shake: 3.0 },
-        { id: "P6", x: 480, y: 1720, w: 260, h: 28, shake: 3.0 },
+        { id: "P5", x: 640, y: 1880, w: 220, h: 28, shake: 3.0 },
+        { id: "P6", x: 400, y: 1720, w: 280, h: 28, shake: 3.0 },
         { id: "P7", x: 200, y: 1560, w: 400, h: 28, shake: 3.0 },
-        { id: "P8", x: 560, y: 1400, w: 200, h: 28, shake: 3.0 },
-        { id: "P9", x: 400, y: 1240, w: 260, h: 28, shake: 3.0 },
+        { id: "P8", x: 560, y: 1400, w: 220, h: 28, shake: 3.0 },
+        { id: "P9", x: 300, y: 1240, w: 280, h: 28, shake: 3.0 },
         { id: "P10", x: 560, y: 1080, w: 200, h: 28, shake: 3.0 },
         { id: "P11", x: 320, y: 920, w: 430, h: 28, shake: 3.0 },
-        { id: "P12", x: 300, y: 760, w: 200, h: 28, shake: 3.0 },
-        { id: "P13", x: 400, y: 600, w: 280, h: 28, shake: 2.8 }
+        { id: "P12", x: 260, y: 760, w: 220, h: 28, shake: 3.0 },
+        { id: "P13", x: 400, y: 600, w: 280, h: 28, shake: 3.2 }
       ].map(function (b) {
         b.state = "ok";
         b.timer = 0;
@@ -576,7 +576,6 @@
       flashes.forEach(function (f) { f.life -= dt; });
       flashes = flashes.filter(function (f) { return f.life > 0; });
       if (shakeT > 0) shakeT -= dt;
-      window.__dbg = { state: gameState, px: player.x, py: player.y, onGround: player.onGround, stars: starCount, last: player.lastBoardTop };
     }
 
     function drawImageOrRect(img, x, y, w, h, color) {
