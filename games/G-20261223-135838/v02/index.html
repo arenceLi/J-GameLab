@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>夜里跳高高</title>
+  <style>
+    :root {
+      --c-bg: #0c1224;
+      --c-primary: #e08a3c;
+      --c-primary-dark: #8a4314;
+      --c-accent: #f6d56a;
+      --c-panel: #f6e6c8;
+      --c-text: #1c2438;
+      --c-danger: #e06a5c;
+      --font: "Microsoft YaHei", "PingFang SC", sans-serif;
+      --radius: 16px;
+      --border: 3px solid #8a4314;
+      --shadow: 0 6px 0 #8a4314;
+      --btn-size: 72px;
+      --gap: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--c-bg);
+      color: var(--c-panel);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    #app {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      padding-bottom: calc(12px + env(safe-area-inset-bottom));
+      gap: var(--gap);
+    }
+    #stage-wrap {
+      position: relative;
+      width: min(100vw - 24px, calc((100dvh - 150px) * 1280 / 720));
+      aspect-ratio: 1280 / 720;
+      background: #000;
+      border: var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    #stars {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      display: flex;
+      gap: 6px;
+      pointer-events: none;
+    }
+    #stars img {
+      width: 36px;
+      height: 36px;
+      opacity: 0.55;
+      filter: grayscale(1) brightness(1.4);
+      background: rgba(12, 18, 36, 0.45);
+      border-radius: 50%;
+      transition: transform 0.18s, opacity 0.18s, filter 0.18s;
+    }
+    #stars img.on {
+      opacity: 1;
+      filter: none;
+      transform: scale(1.15);
+    }
+    #hint, #need-stars {
+      position: absolute;
+      left: 50%;
+      top: 52px;
+      transform: translateX(-50%);
+      max-width: 88%;
+      padding: 8px 14px;
+      background: var(--c-panel);
+      color: var(--c-text);
+      border: var(--border);
+      border-radius: var(--radius);
+      font-size: 18px;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    #hint.hide, #need-stars.hide { opacity: 0; }
+    #need-stars { top: 108px; display: none; }
+    #need-stars.show { display: block; }
+    #controls {
+      display: flex;
+      gap: var(--gap);
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      min-width: var(--btn-size);
+      min-height: var(--btn-size);
+      padding: 0 16px;
+      border: var(--border);
+      border-radius: var(--radius);
+      background: var(--c-primary);
+      color: #fff8ee;
+      font-family: var(--font);
+      font-size: 22px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+    }
+    button:active, button.held {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 var(--c-primary-dark);
+    }
+    button:focus-visible {
+      outline: 3px solid var(--c-accent);
+      outline-offset: 2px;
+    }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(12, 18, 36, 0.55);
+    }
+    #overlay.show { display: flex; }
+    #dialog {
+      width: min(86%, 420px);
+      background: var(--c-panel);
+      color: var(--c-text);
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: center;
+      animation: pop 0.24s ease-out;
+    }
+    #dialog h2 { margin: 0 0 8px; font-size: 28px; }
+    #dialog p { margin: 0 0 12px; font-size: 18px; }
+    #dialog img {
+      width: 100%;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    #dialog img.show { display: block; }
+    @keyframes pop {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #dialog, #hint, #need-stars, #stars img { animation: none; transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <canvas id="game" width="1280" height="720"></canvas>
+      <div id="stars">
+        <img alt="" src="assets/star.png" />
+        <img alt="" src="assets/star.png" />
+        <img alt="" src="assets/star.png" />
+      </div>
+      <div id="hint">左右跳上木板，集齐三颗星星</div>
+      <div id="need-stars" class="hide">还差星星哦</div>
+      <div id="overlay">
+        <div id="dialog">
+          <img id="victory-pic" alt="" />
+          <h2 id="dialog-title">星星和宝藏都拿到啦</h2>
+          <p id="dialog-text">你在夜里跳到了最高处。</p>
+          <button id="again" type="button">再玩一次</button>
+        </div>
+      </div>
+    </div>
+    <div id="controls">
+      <button id="btn-left" type="button">左</button>
+      <button id="btn-jump" type="button">跳</button>
+      <button id="btn-right" type="button">右</button>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var C = {
+      VIEW_W: 1280, VIEW_H: 720, WORLD_W: 1280, WORLD_H: 2800,
+      WALL_LEFT: 147, WALL_RIGHT: 150,
+      GRAVITY: 2721, JUMP_V: -1143, MOVE_SPEED: 300,
+      COYOTE_MS: 100, JUMP_BUFFER_MS: 140, FALL_FAIL_PX: 72,
+      BOARD_GONE_MS: 350, STAR_NEED: 3,
+      CAM_DEADZONE: 90, CAM_LOOKAHEAD: 220, STEP: 1 / 60
+    };
+    var canvas = document.getElementById("game");
+    canvas.setAttribute("tabindex", "0");
+    var ctx = canvas.getContext("2d");
+    var hintEl = document.getElementById("hint");
+    var needEl = document.getElementById("need-stars");
+    var overlay = document.getElementById("overlay");
+    var dialogTitle = document.getElementById("dialog-title");
+    var dialogText = document.getElementById("dialog-text");
+    var victoryPic = document.getElementById("victory-pic");
+    var againBtn = document.getElementById("again");
+    var starHud = document.querySelectorAll("#stars img");
+
+    var images = {};
+    var imageList = {
+      bg: "assets/bg-night.jpg",
+      floor: "assets/floor.png",
+      goal: "assets/goal-ledge.png",
+      idle: "assets/hero-idle.png",
+      jump: "assets/hero-jump.png",
+      fail: "assets/hero-fail.png",
+      win: "assets/hero-win.png",
+      board: "assets/board-ok.png",
+      broken: "assets/board-break.png",
+      treasure: "assets/treasure.png",
+      star: "assets/star.png",
+      bat: "assets/bat.png",
+      victory: "assets/victory.jpg"
+    };
+
+    var keys = { left: false, right: false };
+    var jumpQueued = 0;
+    var jumpHeld = false;
+    var gameState = "play";
+    var overlayLockUntil = 0;
+    var hintGone = false;
+    var needUntil = 0;
+    var treasureHintLock = 0;
+    var camY = 0;
+    var shakeT = 0;
+    var particles = [];
+    var flashes = [];
+    var lastTs = 0;
+    var acc = 0;
+    var player, boards, floor, goal, treasure, stars, bats, starCount;
+
+    function loadImages(done) {
+      var names = Object.keys(imageList);
+      var left = names.length;
+      names.forEach(function (name) {
+        var img = new Image();
+        img.onload = img.onerror = function () {
+          images[name] = img.complete && img.naturalWidth ? img : null;
+          left -= 1;
+          if (left === 0) done();
+        };
+        img.src = imageList[name];
+      });
+    }
+
+    function makeBoards() {
+      return [
+        { id: "P1", x: 400, y: 2520, w: 460, h: 28, shake: 4.0 },
+        { id: "P2", x: 220, y: 2360, w: 280, h: 28, shake: 2.8 },
+        { id: "P3", x: 560, y: 2200, w: 180, h: 28, shake: 3.0 },
+        { id: "P4", x: 280, y: 2040, w: 420, h: 28, shake: 3.0 },
+        { id: "P5", x: 720, y: 1880, w: 180, h: 28, shake: 3.0 },
+        { id: "P6", x: 480, y: 1720, w: 260, h: 28, shake: 3.0 },
+        { id: "P7", x: 200, y: 1560, w: 400, h: 28, shake: 3.0 },
+        { id: "P8", x: 560, y: 1400, w: 200, h: 28, shake: 3.0 },
+        { id: "P9", x: 400, y: 1240, w: 260, h: 28, shake: 3.0 },
+        { id: "P10", x: 560, y: 1080, w: 200, h: 28, shake: 3.0 },
+        { id: "P11", x: 320, y: 920, w: 430, h: 28, shake: 3.0 },
+        { id: "P12", x: 300, y: 760, w: 200, h: 28, shake: 3.0 },
+        { id: "P13", x: 400, y: 600, w: 280, h: 28, shake: 2.8 }
+      ].map(function (b) {
+        b.state = "ok";
+        b.timer = 0;
+        b.goneAt = 0;
+        return b;
+      });
+    }
+
+    function makeStars() {
+      return [
+        { id: "S1", board: "P2", x: 328, y: 2296, w: 64, h: 64, got: false },
+        { id: "S2", board: "P7", x: 368, y: 1496, w: 64, h: 64, got: false },
+        { id: "S3", board: "P11", x: 503, y: 856, w: 64, h: 64, got: false }
+      ];
+    }
+
+    function makeBats() {
+      return [
+        { x: 220, y: 2300, vx: 90, face: 1, bob: 0 },
+        { x: 860, y: 1500, vx: -78, face: -1, bob: 1.4 },
+        { x: 360, y: 700, vx: 84, face: 1, bob: 2.2 }
+      ];
+    }
+
+    function updateStarHud() {
+      for (var i = 0; i < starHud.length; i++) {
+        if (i < starCount) starHud[i].classList.add("on");
+        else starHud[i].classList.remove("on");
+      }
+    }
+
+    function resetGame() {
+      floor = { x: 147, y: 2680, w: 983, h: 120 };
+      goal = { x: 420, y: 420, w: 440, h: 32 };
+      treasure = { x: 592, y: 308, w: 96, h: 96 };
+      boards = makeBoards();
+      stars = makeStars();
+      bats = makeBats();
+      starCount = 0;
+      player = {
+        x: 614, y: 2588, w: 52, h: 92,
+        vx: 0, vy: 0, face: 1,
+        onGround: true, coyote: 0,
+        state: "idle", stoodOnBoard: false, lastBoardTop: 0,
+        groundedKind: "floor"
+      };
+      camY = C.WORLD_H - C.VIEW_H;
+      particles = [];
+      flashes = [];
+      shakeT = 0;
+      hintGone = false;
+      hintEl.classList.remove("hide");
+      needEl.classList.remove("show");
+      needEl.classList.add("hide");
+      needUntil = 0;
+      treasureHintLock = 0;
+      gameState = "play";
+      overlay.classList.remove("show");
+      victoryPic.classList.remove("show");
+      keys.left = keys.right = false;
+      jumpQueued = 0;
+      updateStarHud();
+      canvas.focus();
+    }
+
+    function playerBox() {
+      return { x: player.x, y: player.y, w: player.w, h: player.h };
+    }
+
+    function overlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function solidBoards() {
+      return boards.filter(function (b) { return b.state === "ok" || b.state === "shake"; });
+    }
+
+    function platforms() {
+      return [floor, goal].concat(solidBoards());
+    }
+
+    function landOnPlatforms(prevBottom) {
+      var box = playerBox();
+      var landed = null;
+      platforms().forEach(function (p) {
+        if (player.vy < 0) return;
+        var feet = box.y + box.h;
+        if (box.x + box.w > p.x + 4 && box.x < p.x + p.w - 4 && prevBottom <= p.y + 8 && feet >= p.y) {
+          if (!landed || p.y < landed.y) landed = p;
+        }
+      });
+      if (!landed) return;
+      player.y = landed.y - player.h;
+      player.vy = 0;
+      player.onGround = true;
+      player.coyote = C.COYOTE_MS / 1000;
+      if (landed === floor) player.groundedKind = "floor";
+      else if (landed === goal) player.groundedKind = "goal";
+      else {
+        player.groundedKind = "board";
+        player.stoodOnBoard = true;
+        player.lastBoardTop = landed.y;
+        if (landed.state === "ok") {
+          landed.state = "shake";
+          landed.timer = landed.shake;
+        }
+        hideHintSoon();
+      }
+    }
+
+    function hideHintSoon() {
+      if (hintGone) return;
+      hintGone = true;
+      setTimeout(function () { hintEl.classList.add("hide"); }, 1200);
+    }
+
+    function spawnChips(x, y) {
+      for (var i = 0; i < 8; i++) {
+        particles.push({
+          x: x, y: y,
+          vx: (Math.random() - 0.5) * 220,
+          vy: -80 - Math.random() * 140,
+          life: 0.4
+        });
+      }
+    }
+
+    function failGame() {
+      if (gameState !== "play") return;
+      gameState = "fail";
+      player.state = "fail";
+      shakeT = 0.12;
+      showDialog("fail");
+    }
+
+    function winGame() {
+      if (gameState !== "play") return;
+      gameState = "win";
+      player.state = "win";
+      showDialog("win");
+    }
+
+    function showNeedStars() {
+      var now = performance.now();
+      if (now < treasureHintLock) return;
+      treasureHintLock = now + 1200;
+      needUntil = now + 1600;
+      needEl.classList.add("show");
+      needEl.classList.remove("hide");
+    }
+
+    function showDialog(kind) {
+      overlayLockUntil = performance.now() + 400;
+      overlay.classList.add("show");
+      if (kind === "win") {
+        dialogTitle.textContent = "星星和宝藏都拿到啦";
+        dialogText.textContent = "你在夜里跳到了最高处。";
+        if (images.victory) {
+          victoryPic.src = imageList.victory;
+          victoryPic.classList.add("show");
+        }
+      } else {
+        dialogTitle.textContent = "从木板上掉下去啦";
+        dialogText.textContent = "再跳一次，把星星和宝藏都拿到。";
+        victoryPic.classList.remove("show");
+      }
+      againBtn.focus();
+    }
+
+    function requestJump() {
+      jumpQueued = C.JUMP_BUFFER_MS / 1000;
+    }
+
+    function doJump() {
+      if (player.onGround || player.coyote > 0) {
+        player.vy = C.JUMP_V;
+        player.onGround = false;
+        player.coyote = 0;
+        player.groundedKind = "";
+        player.state = "jump";
+      }
+    }
+
+    function update(dt) {
+      if (needUntil && performance.now() > needUntil) {
+        needEl.classList.add("hide");
+        needEl.classList.remove("show");
+        needUntil = 0;
+      }
+      if (gameState !== "play") {
+        if (shakeT > 0) shakeT -= dt;
+        return;
+      }
+      if (jumpQueued > 0) jumpQueued -= dt;
+      if (player.coyote > 0) player.coyote -= dt;
+
+      boards.forEach(function (b) {
+        if (b.state === "shake") {
+          b.timer -= dt;
+          if (b.timer <= 0) {
+            b.state = "broken";
+            b.goneAt = C.BOARD_GONE_MS / 1000;
+            spawnChips(b.x + b.w / 2, b.y);
+            if (player.onGround && player.groundedKind === "board" &&
+                player.x + player.w > b.x && player.x < b.x + b.w &&
+                Math.abs((player.y + player.h) - b.y) < 6) {
+              player.onGround = false;
+              player.groundedKind = "";
+            }
+          }
+        } else if (b.state === "broken") {
+          b.goneAt -= dt;
+          if (b.goneAt <= 0) b.state = "gone";
+        }
+      });
+
+      var ax = 0;
+      if (keys.left) ax -= 1;
+      if (keys.right) ax += 1;
+      if (ax !== 0) {
+        player.face = ax;
+        player.vx = ax * C.MOVE_SPEED;
+      } else if (player.onGround) {
+        player.vx = 0;
+      }
+      player.vy += C.GRAVITY * dt;
+
+      if (jumpQueued > 0 && (player.onGround || player.coyote > 0)) {
+        doJump();
+        jumpQueued = 0;
+      }
+
+      var prevBottom = player.y + player.h;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+
+      if (player.x < C.WALL_LEFT) player.x = C.WALL_LEFT;
+      if (player.x + player.w > C.WORLD_W - C.WALL_RIGHT) {
+        player.x = C.WORLD_W - C.WALL_RIGHT - player.w;
+      }
+      if (player.y < 8) {
+        player.y = 8;
+        if (player.vy < 0) player.vy = 0;
+      }
+
+      player.onGround = false;
+      landOnPlatforms(prevBottom);
+
+      player.state = player.onGround ? "idle" : "jump";
+
+      if (player.stoodOnBoard && !player.onGround && player.vy > 0) {
+        if (player.y + player.h > player.lastBoardTop + C.FALL_FAIL_PX) failGame();
+      }
+
+      stars.forEach(function (s) {
+        if (s.got) return;
+        var board = boards.filter(function (b) { return b.id === s.board; })[0];
+        var onStarBoard = board && player.onGround && player.groundedKind === "board" &&
+          player.x + player.w > board.x && player.x < board.x + board.w &&
+          Math.abs((player.y + player.h) - board.y) < 6;
+        if (overlap(playerBox(), s) || onStarBoard) {
+          s.got = true;
+          starCount += 1;
+          flashes.push({ x: s.x, y: s.y, life: 0.18 });
+          updateStarHud();
+        }
+      });
+
+      if (overlap(playerBox(), treasure)) {
+        if (starCount >= C.STAR_NEED) winGame();
+        else showNeedStars();
+      }
+
+      bats.forEach(function (bat) {
+        bat.x += bat.vx * dt;
+        bat.bob += dt * 3;
+        if (bat.x < C.WALL_LEFT + 8) {
+          bat.x = C.WALL_LEFT + 8;
+          bat.vx = Math.abs(bat.vx);
+          bat.face = 1;
+        }
+        if (bat.x > C.WORLD_W - C.WALL_RIGHT - 80) {
+          bat.x = C.WORLD_W - C.WALL_RIGHT - 80;
+          bat.vx = -Math.abs(bat.vx);
+          bat.face = -1;
+        }
+      });
+
+      var target = player.y - C.VIEW_H / 2 + 80;
+      if (Math.abs((player.y - camY) - C.VIEW_H / 2) > C.CAM_DEADZONE) camY = target;
+      var minCam = 0;
+      var maxCam = C.WORLD_H - C.VIEW_H;
+      if (camY < minCam) camY = minCam;
+      if (camY > maxCam) camY = maxCam;
+      if (player.y - camY < C.CAM_LOOKAHEAD * 0.15) camY = Math.max(minCam, player.y - 120);
+
+      particles.forEach(function (p) {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 600 * dt;
+      });
+      particles = particles.filter(function (p) { return p.life > 0; });
+      flashes.forEach(function (f) { f.life -= dt; });
+      flashes = flashes.filter(function (f) { return f.life > 0; });
+      if (shakeT > 0) shakeT -= dt;
+      window.__dbg = { state: gameState, px: player.x, py: player.y, onGround: player.onGround, stars: starCount, last: player.lastBoardTop };
+    }
+
+    function drawImageOrRect(img, x, y, w, h, color) {
+      if (img) ctx.drawImage(img, x, y, w, h);
+      else {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+
+    function drawStarShape(x, y, size) {
+      ctx.save();
+      ctx.translate(x + size / 2, y + size / 2);
+      ctx.beginPath();
+      for (var i = 0; i < 5; i++) {
+        var a = -Math.PI / 2 + i * Math.PI * 2 / 5;
+        var b = a + Math.PI / 5;
+        ctx.lineTo(Math.cos(a) * size * 0.46, Math.sin(a) * size * 0.46);
+        ctx.lineTo(Math.cos(b) * size * 0.2, Math.sin(b) * size * 0.2);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#f6d56a";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.save();
+      if (shakeT > 0) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+      ctx.clearRect(0, 0, C.VIEW_W, C.VIEW_H);
+      if (images.bg) {
+        ctx.drawImage(images.bg, 0, 0, C.VIEW_W, C.VIEW_H);
+      } else {
+        ctx.fillStyle = "#0c1224";
+        ctx.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
+      }
+
+      bats.forEach(function (bat) {
+        var by = bat.y - camY * 0.35 + Math.sin(bat.bob) * 8;
+        if (by < -60 || by > C.VIEW_H + 20) return;
+        ctx.save();
+        if (bat.face < 0) {
+          ctx.translate(bat.x + 72, by);
+          ctx.scale(-1, 1);
+          drawImageOrRect(images.bat, 0, 0, 72, 48, "#4a3a58");
+        } else {
+          drawImageOrRect(images.bat, bat.x, by, 72, 48, "#4a3a58");
+        }
+        ctx.restore();
+      });
+
+      drawImageOrRect(images.floor, floor.x, floor.y - camY, floor.w, 84, "#8a5a2b");
+      drawImageOrRect(images.goal, goal.x, goal.y - camY - 18, goal.w, 70, "#c9a15a");
+
+      boards.forEach(function (b) {
+        if (b.state === "gone") return;
+        var ox = 0;
+        if (b.state === "shake") ox = Math.sin(performance.now() / 40) * 4;
+        if (b.state === "broken") {
+          drawImageOrRect(images.broken, b.x + ox, b.y - camY - 8, b.w, 36, "#8a5a2b");
+        } else {
+          drawImageOrRect(images.board, b.x + ox, b.y - camY - 6, b.w, 34, "#a56a32");
+        }
+      });
+
+      stars.forEach(function (s) {
+        if (s.got) return;
+        var bob = Math.sin(performance.now() / 180 + s.x) * 5;
+        if (images.star) ctx.drawImage(images.star, s.x, s.y - camY + bob, s.w, s.h);
+        else drawStarShape(s.x, s.y - camY + bob, s.w);
+      });
+
+      flashes.forEach(function (f) {
+        ctx.globalAlpha = Math.max(0, f.life / 0.18);
+        ctx.fillStyle = "#fff4b0";
+        ctx.beginPath();
+        ctx.arc(f.x + 32, f.y - camY + 32, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+
+      var bobT = Math.sin(performance.now() / 220) * 6;
+      drawImageOrRect(images.treasure, treasure.x, treasure.y - camY + bobT, treasure.w, treasure.h, "#f0c14a");
+
+      var sprite = images.idle;
+      var flip = player.face < 0;
+      if (player.state === "jump") sprite = images.jump;
+      else if (player.state === "fail") sprite = images.fail;
+      else if (player.state === "win") sprite = images.win;
+
+      var dw = 96, dh = 112;
+      var dx = player.x + player.w / 2 - dw / 2;
+      var dy = player.y + player.h - dh - camY;
+      if (player.state === "idle") dy += Math.sin(performance.now() / 190) * 2;
+      ctx.save();
+      if (flip) {
+        ctx.translate(dx + dw, dy);
+        ctx.scale(-1, 1);
+        if (sprite) ctx.drawImage(sprite, 0, 0, dw, dh);
+        else {
+          ctx.fillStyle = "#2f6f6a";
+          ctx.fillRect(0, 0, dw, dh);
+        }
+      } else if (sprite) {
+        ctx.drawImage(sprite, dx, dy, dw, dh);
+      } else {
+        ctx.fillStyle = "#2f6f6a";
+        ctx.fillRect(dx, dy, dw, dh);
+      }
+      ctx.restore();
+
+      particles.forEach(function (p) {
+        ctx.fillStyle = "#c48a3a";
+        ctx.fillRect(p.x, p.y - camY, 6, 6);
+      });
+      ctx.restore();
+    }
+
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      var dt = Math.min(0.1, (ts - lastTs) / 1000);
+      lastTs = ts;
+      acc += dt;
+      while (acc >= C.STEP) {
+        update(C.STEP);
+        acc -= C.STEP;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function bindHold(btn, keyName) {
+      function down(e) {
+        e.preventDefault();
+        keys[keyName] = true;
+        btn.classList.add("held");
+      }
+      function up() {
+        keys[keyName] = false;
+        btn.classList.remove("held");
+      }
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("pointerleave", up);
+    }
+
+    bindHold(document.getElementById("btn-left"), "left");
+    bindHold(document.getElementById("btn-right"), "right");
+    document.getElementById("btn-jump").addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      requestJump();
+    });
+    document.getElementById("btn-jump").addEventListener("click", function (e) {
+      e.preventDefault();
+      requestJump();
+    });
+
+    window.addEventListener("keydown", function (e) {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", " ", "a", "A", "d", "D", "w", "W"].indexOf(e.key) >= 0) {
+        e.preventDefault();
+      }
+      if (gameState !== "play") {
+        if ((e.key === " " || e.key === "Enter") && performance.now() > overlayLockUntil) resetGame();
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+      if ((e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") && !jumpHeld) {
+        jumpHeld = true;
+        requestJump();
+      }
+    });
+    window.addEventListener("keyup", function (e) {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") jumpHeld = false;
+    });
+    window.addEventListener("blur", function () {
+      keys.left = keys.right = false;
+      jumpHeld = false;
+    });
+    againBtn.addEventListener("click", function () {
+      if (performance.now() < overlayLockUntil) return;
+      resetGame();
+    });
+
+    loadImages(function () {
+      resetGame();
+      canvas.focus();
+      requestAnimationFrame(loop);
+    });
+  })();
+  </script>
+</body>
+</html>

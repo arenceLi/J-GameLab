@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>地下迷宫闯关</title>
+  <style>
+    :root {
+      --c-bg: #1a120c;
+      --c-primary: #e8a03a;
+      --c-primary-dark: #9a5a16;
+      --c-accent: #f0d27a;
+      --c-panel: #3b2a1c;
+      --c-text: #fff6e8;
+      --c-danger: #d64545;
+      --font: "Microsoft YaHei", "PingFang SC", sans-serif;
+      --radius: 16px;
+      --border: 3px solid #f0d27a;
+      --shadow: 0 6px 0 #9a5a16;
+      --btn-size: 68px;
+      --gap: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--c-bg);
+      color: var(--c-text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      gap: var(--gap);
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100%, calc((100dvh - 120px) * 16 / 9));
+      max-width: 1280px;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border: var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 10px 0 #0d0906;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #hearts {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      gap: 8px;
+    }
+    .heart {
+      width: 28px;
+      height: 32px;
+      background: var(--c-danger);
+      clip-path: path("M14 29 C14 29 2 20 2 11 C2 6 6 3 10 3 C12.5 3 14 5 14 5 C14 5 15.5 3 18 3 C22 3 26 6 26 11 C26 20 14 29 14 29 Z");
+      filter: drop-shadow(0 2px 0 #6a1d1d);
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    .heart.empty {
+      background: transparent;
+      outline: 3px solid #6a4a32;
+      outline-offset: -3px;
+      opacity: 0.7;
+    }
+    .heart.hurt {
+      transform: scale(0.7);
+    }
+
+    #title-tag {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 16px;
+      background: rgba(59, 42, 28, 0.82);
+      border: 2px solid var(--c-accent);
+      border-radius: 999px;
+      font-size: 20px;
+      letter-spacing: 1px;
+    }
+
+    #hint {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      max-width: 520px;
+      padding: 8px 16px;
+      background: rgba(26, 18, 12, 0.78);
+      border-radius: 12px;
+      font-size: 20px;
+      text-align: center;
+      transition: opacity 0.25s ease;
+    }
+    #hint.hide { opacity: 0; }
+
+    #controls {
+      display: flex;
+      width: min(100%, 1280px);
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--gap);
+      pointer-events: none;
+    }
+    .pad, .acts {
+      display: flex;
+      gap: var(--gap);
+      pointer-events: auto;
+    }
+    .ctrl, .main-btn {
+      min-width: var(--btn-size);
+      min-height: var(--btn-size);
+      border: var(--border);
+      border-radius: 18px;
+      background: var(--c-primary);
+      color: #2a1a0c;
+      font-family: var(--font);
+      font-size: 22px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+    }
+    .ctrl:focus, .main-btn:focus {
+      outline: 3px solid #ffe7a8;
+      outline-offset: 2px;
+    }
+    .ctrl:active, .ctrl.held, .main-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 var(--c-primary-dark);
+    }
+    .main-btn {
+      min-width: 180px;
+      min-height: 56px;
+      padding: 0 20px;
+    }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(18, 10, 6, 0.62);
+      pointer-events: auto;
+    }
+    #overlay.show { display: flex; }
+    #dialog {
+      width: min(420px, 86%);
+      padding: 24px;
+      background: var(--c-panel);
+      border: var(--border);
+      border-radius: var(--radius);
+      text-align: center;
+      box-shadow: 0 10px 0 #1a100a;
+      animation: pop 0.25s ease;
+    }
+    #dialog.win {
+      background-image: linear-gradient(rgba(59,42,28,0.72), rgba(59,42,28,0.88)), url("assets/victory.jpg");
+      background-size: cover;
+      background-position: center;
+    }
+    #dialog h2 {
+      margin: 0 0 10px;
+      font-size: 32px;
+      color: var(--c-accent);
+    }
+    #dialog p {
+      margin: 0 0 18px;
+      font-size: 20px;
+      line-height: 1.5;
+    }
+    @keyframes pop {
+      from { transform: scale(0.86); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    @media (max-width: 700px), (orientation: portrait) {
+      #stage-wrap {
+        width: 100%;
+        max-height: calc(100dvh - 150px);
+      }
+      #controls { padding-bottom: 4px; }
+      #hint { font-size: 16px; max-width: 70%; padding: 6px 10px; }
+      #title-tag { display: none; }
+      .heart { width: 22px; height: 26px; }
+      #hearts { top: 10px; left: 10px; gap: 6px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .heart, #hint, #dialog { transition: none; animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <canvas id="game" width="1280" height="720" aria-label="地下迷宫闯关游戏画面"></canvas>
+      <div id="hud">
+        <div id="hearts" aria-label="血量"></div>
+        <div id="title-tag">地下迷宫</div>
+        <div id="hint">按 → 或 D 向右走。看见石头就跳。</div>
+      </div>
+      <div id="overlay">
+        <div id="dialog">
+          <h2 id="dialog-title">血掉光了</h2>
+          <p id="dialog-text">再闯一次，跳过石头，蹲过木条。</p>
+          <button class="main-btn" id="again-btn" type="button">再玩一次</button>
+        </div>
+      </div>
+    </div>
+    <div id="controls">
+      <div class="pad">
+        <button class="ctrl" id="btn-left" type="button">左</button>
+        <button class="ctrl" id="btn-right" type="button">右</button>
+      </div>
+      <div class="acts">
+        <button class="ctrl" id="btn-jump" type="button">跳</button>
+        <button class="ctrl" id="btn-crouch" type="button">蹲</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const C = {
+      VIEW_W: 1280,
+      VIEW_H: 720,
+      MAP_W: 5280,
+      GROUND_Y: 600,
+      MAX_HP: 5,
+      HIT_DAMAGE: 1,
+      INVULN_TIME: 1.0,
+      MOVE_SPEED: 280,
+      JUMP_H: 168,
+      JUMP_T: 0.38,
+      GRAVITY: 2327,
+      JUMP_V: -884,
+      COYOTE_TIME: 0.10,
+      JUMP_BUFFER: 0.12,
+      CROUCH_SCALE_Y: 0.58,
+      HERO_STAND_W: 56,
+      HERO_STAND_H: 124,
+      HERO_CROUCH_W: 60,
+      HERO_CROUCH_H: 70,
+      KNOCKBACK: 140,
+      CAMERA_DEAD_L: 280,
+      CAMERA_DEAD_R: 420,
+      CAMERA_AHEAD: 520,
+      DIALOG_LOCK: 0.45,
+      STEP: 1 / 60
+    };
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const heartsEl = document.getElementById("hearts");
+    const hintEl = document.getElementById("hint");
+    const overlayEl = document.getElementById("overlay");
+    const dialogEl = document.getElementById("dialog");
+    const dialogTitle = document.getElementById("dialog-title");
+    const dialogText = document.getElementById("dialog-text");
+    const againBtn = document.getElementById("again-btn");
+
+    const keys = { left: false, right: false, crouch: false };
+    const pointers = new Map();
+    let jumpQueued = false;
+    let jumpBuffer = 0;
+    let paused = false;
+    let dialogLock = 0;
+    let lastTs = 0;
+    let acc = 0;
+
+    const images = {};
+    const assetList = {
+      bg: "assets/maze-bg.jpg",
+      ground: "assets/ground.png",
+      hero: "assets/hero.png",
+      rock: "assets/rock.png",
+      wood: "assets/wood.png",
+      spider: "assets/spider.png",
+      treasure: "assets/treasure.png"
+    };
+
+    function loadImages() {
+      return Promise.all(Object.keys(assetList).map((key) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { images[key] = img; resolve(); };
+        img.onerror = () => { images[key] = null; resolve(); };
+        img.src = assetList[key];
+      })));
+    }
+
+    function makeLevel() {
+      return {
+        rocks: [
+          { x: 720, y: 548, w: 72, h: 52 },
+          { x: 1480, y: 536, w: 80, h: 64 },
+          { x: 2680, y: 536, w: 80, h: 64 },
+          { x: 4520, y: 536, w: 80, h: 64 }
+        ],
+        woods: [
+          { x: 1860, y: 468, w: 150, h: 36 },
+          { x: 2980, y: 468, w: 150, h: 36 },
+          { x: 3920, y: 468, w: 160, h: 36 }
+        ],
+        spiders: [
+          { kind: "ground", cx: 3320, cy: 572, dw: 88, dh: 56, cw: 64, ch: 40, amp: 18, period: 1.6, phase: 0 },
+          { kind: "hang", cx: 4240, cy: 488, dw: 80, dh: 70, cw: 56, ch: 48, amp: 10, period: 1.8, phase: 1.2 },
+          { kind: "ground", cx: 4860, cy: 572, dw: 88, dh: 56, cw: 64, ch: 40, amp: 18, period: 1.6, phase: 2.1 }
+        ],
+        treasure: { x: 5020, y: 512, w: 96, h: 88 }
+      };
+    }
+
+    const state = {
+      mode: "play",
+      time: 0,
+      camX: 0,
+      hp: C.MAX_HP,
+      invuln: 0,
+      knock: 0,
+      hero: null,
+      level: null,
+      particles: [],
+      sparks: [],
+      jumpedFirst: false,
+      crouchedOnce: false,
+      passedFirstRock: false,
+      hintStage: 0,
+      winPulse: 0
+    };
+
+    function resetHero() {
+      state.hero = {
+        x: 180,
+        y: C.GROUND_Y,
+        vx: 0,
+        vy: 0,
+        face: 1,
+        onGround: true,
+        crouch: false,
+        coyote: 0,
+        anim: 0,
+        squash: 1,
+        state: "idle"
+      };
+    }
+
+    function resetGame() {
+      state.mode = "play";
+      state.time = 0;
+      state.camX = 0;
+      state.hp = C.MAX_HP;
+      state.invuln = 0;
+      state.knock = 0;
+      state.particles = [];
+      state.sparks = [];
+      state.jumpedFirst = false;
+      state.crouchedOnce = false;
+      state.passedFirstRock = false;
+      state.hintStage = 0;
+      state.winPulse = 0;
+      state.level = makeLevel();
+      resetHero();
+      keys.left = keys.right = keys.crouch = false;
+      jumpQueued = false;
+      jumpBuffer = 0;
+      dialogLock = 0;
+      overlayEl.classList.remove("show");
+      hintEl.classList.remove("hide");
+      hintEl.textContent = "按 → 或 D 向右走。看见石头就跳。";
+      renderHearts();
+      paused = false;
+    }
+
+    function renderHearts(hurtIndex) {
+      heartsEl.innerHTML = "";
+      for (let i = 0; i < C.MAX_HP; i++) {
+        const d = document.createElement("div");
+        d.className = "heart" + (i >= state.hp ? " empty" : "") + (hurtIndex === i ? " hurt" : "");
+        heartsEl.appendChild(d);
+      }
+    }
+
+    function heroBox() {
+      const h = state.hero;
+      const crouch = h.crouch && h.onGround;
+      const w = crouch ? C.HERO_CROUCH_W : C.HERO_STAND_W;
+      const ht = crouch ? C.HERO_CROUCH_H : C.HERO_STAND_H;
+      return { x: h.x - w / 2, y: h.y - ht, w: w, h: ht };
+    }
+
+    function rectsHit(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function rockBox(r) {
+      return { x: r.x + 8, y: r.y + 6, w: r.w - 16, h: r.h - 6 };
+    }
+    function woodBox(w) {
+      return { x: w.x + 6, y: w.y + 4, w: w.w - 12, h: w.h - 8 };
+    }
+    function spiderPos(s) {
+      const t = state.time;
+      if (s.kind === "ground") {
+        return {
+          x: s.cx + Math.sin((t / s.period) * Math.PI * 2 + s.phase) * s.amp,
+          y: s.cy + Math.sin(t / 0.4 * Math.PI * 2) * 3
+        };
+      }
+      return {
+        x: s.cx,
+        y: s.cy + Math.sin((t / s.period) * Math.PI * 2 + s.phase) * s.amp
+      };
+    }
+    function spiderBox(s) {
+      const p = spiderPos(s);
+      return { x: p.x - s.cw / 2, y: p.y - s.ch / 2, w: s.cw, h: s.ch };
+    }
+    function treasureBox() {
+      const t = state.level.treasure;
+      return { x: t.x + 8, y: t.y + 8, w: 80, h: 72 };
+    }
+
+    function spawnDust(x, y) {
+      for (let i = 0; i < 6; i++) {
+        state.particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 180,
+          vy: -40 - Math.random() * 80,
+          life: 0.35
+        });
+      }
+    }
+
+    function hurt(fromX) {
+      if (state.invuln > 0 || state.mode !== "play") return;
+      state.hp -= C.HIT_DAMAGE;
+      state.invuln = C.INVULN_TIME;
+      const dir = state.hero.x < fromX ? -1 : 1;
+      state.hero.x = Math.max(40, Math.min(C.MAP_W - 40, state.hero.x + dir * C.KNOCKBACK));
+      state.knock = 0.18;
+      spawnDust(state.hero.x, state.hero.y - 40);
+      renderHearts(state.hp);
+      if (state.hp <= 0) {
+        state.hp = 0;
+        state.mode = "fail";
+        state.hero.state = "fail";
+        showDialog(false);
+      }
+    }
+
+    function winGame() {
+      if (state.mode !== "play") return;
+      state.mode = "win";
+      state.hero.state = "win";
+      state.hero.vx = 0;
+      showDialog(true);
+    }
+
+    function showDialog(won) {
+      dialogLock = C.DIALOG_LOCK;
+      overlayEl.classList.add("show");
+      dialogEl.classList.toggle("win", won);
+      dialogTitle.textContent = won ? "拿到宝藏啦" : "血掉光了";
+      dialogText.textContent = won ? "壮汉闯过了地下迷宫。" : "再闯一次，跳过石头，蹲过木条。";
+      againBtn.focus();
+    }
+
+    function tryJump() {
+      const h = state.hero;
+      if (state.mode !== "play") return;
+      if (h.crouch && h.onGround) return;
+      if (h.onGround || h.coyote > 0) {
+        h.vy = C.JUMP_V;
+        h.onGround = false;
+        h.coyote = 0;
+        h.squash = 0.86;
+        state.jumpedFirst = true;
+        jumpBuffer = 0;
+      } else {
+        jumpBuffer = C.JUMP_BUFFER;
+      }
+    }
+
+    function updateHint() {
+      if (state.hintStage === 0 && state.passedFirstRock) {
+        state.hintStage = 1;
+        hintEl.textContent = "看见木条就蹲下。";
+      }
+      if (state.hintStage === 1 && state.jumpedFirst && state.crouchedOnce) {
+        state.hintStage = 2;
+        hintEl.classList.add("hide");
+      }
+    }
+
+    function updateCamera() {
+      const hx = state.hero.x;
+      let cam = state.camX;
+      const screenX = hx - cam;
+      if (screenX < C.CAMERA_DEAD_L) cam = hx - C.CAMERA_DEAD_L;
+      if (screenX > C.CAMERA_DEAD_R) cam = hx - C.CAMERA_DEAD_R;
+      if (cam + C.VIEW_W < hx + C.CAMERA_AHEAD) cam = hx + C.CAMERA_AHEAD - C.VIEW_W;
+      state.camX = Math.max(0, Math.min(C.MAP_W - C.VIEW_W, cam));
+    }
+
+    function update(dt) {
+      if (paused) return;
+      if (dialogLock > 0) dialogLock -= dt;
+      if (state.mode === "fail" || state.mode === "win") {
+        state.time += dt;
+        if (state.mode === "win") state.winPulse += dt;
+        return;
+      }
+
+      state.time += dt;
+      const h = state.hero;
+      h.anim += dt;
+      if (state.invuln > 0) state.invuln -= dt;
+      if (state.knock > 0) state.knock -= dt;
+      if (jumpBuffer > 0) jumpBuffer -= dt;
+
+      const wantCrouch = keys.crouch && h.onGround && state.knock <= 0;
+      h.crouch = wantCrouch;
+      if (h.crouch) state.crouchedOnce = true;
+
+      let move = 0;
+      if (state.knock <= 0) {
+        if (keys.left) move -= 1;
+        if (keys.right) move += 1;
+      }
+      h.vx = move * C.MOVE_SPEED;
+      if (move !== 0) h.face = move;
+      h.x += h.vx * dt;
+      h.x = Math.max(36, Math.min(C.MAP_W - 36, h.x));
+
+      if (h.onGround) {
+        h.coyote = C.COYOTE_TIME;
+        h.vy = 0;
+        h.y = C.GROUND_Y;
+      } else {
+        h.vy += C.GRAVITY * dt;
+        h.y += h.vy * dt;
+        h.coyote = Math.max(0, h.coyote - dt);
+      }
+
+      if (h.y >= C.GROUND_Y) {
+        if (!h.onGround) h.squash = 1.08;
+        h.y = C.GROUND_Y;
+        h.vy = 0;
+        h.onGround = true;
+        h.coyote = C.COYOTE_TIME;
+        if (jumpBuffer > 0) tryJump();
+      } else {
+        h.onGround = false;
+      }
+
+      if (h.squash < 1) h.squash = Math.min(1, h.squash + dt * 1.6);
+      if (h.squash > 1) h.squash = Math.max(1, h.squash - dt * 1.4);
+
+      if (!h.onGround) h.state = h.vy < 0 ? "jump" : "fall";
+      else if (h.crouch) h.state = "crouch";
+      else if (Math.abs(h.vx) > 1) h.state = "walk";
+      else h.state = "idle";
+
+      const box = heroBox();
+      const level = state.level;
+      for (const r of level.rocks) {
+        if (rectsHit(box, rockBox(r))) hurt(r.x + r.w / 2);
+      }
+      for (const w of level.woods) {
+        if (rectsHit(box, woodBox(w))) hurt(w.x + w.w / 2);
+      }
+      for (const s of level.spiders) {
+        if (rectsHit(box, spiderBox(s))) hurt(spiderPos(s).x);
+      }
+      if (rectsHit(box, treasureBox())) winGame();
+
+      if (!state.passedFirstRock && h.x > 820) {
+        state.passedFirstRock = true;
+        state.sparks.push({ x: 820, y: 560, life: 0.25 });
+      }
+      updateHint();
+      updateCamera();
+
+      state.particles.forEach((p) => {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 420 * dt;
+      });
+      state.particles = state.particles.filter((p) => p.life > 0);
+      state.sparks.forEach((p) => { p.life -= dt; });
+      state.sparks = state.sparks.filter((p) => p.life > 0);
+    }
+
+    function drawFallbackHero(h) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(h.face, h.crouch && h.onGround ? C.CROUCH_SCALE_Y : 1);
+      ctx.fillStyle = "#f4f0e6";
+      ctx.fillRect(-28, -110, 56, 70);
+      ctx.fillStyle = "#c48a5a";
+      ctx.beginPath();
+      ctx.arc(0, -122, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#3a2a22";
+      ctx.fillRect(-16, -118, 32, 16);
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, C.VIEW_W, C.VIEW_H);
+      const cam = state.camX;
+
+      if (images.bg) {
+        const bw = C.VIEW_W;
+        const bh = C.VIEW_H;
+        const offset = -((cam * 0.25) % bw);
+        ctx.drawImage(images.bg, offset, 0, bw, bh);
+        ctx.drawImage(images.bg, offset + bw, 0, bw, bh);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, 0, C.VIEW_H);
+        g.addColorStop(0, "#3a2418");
+        g.addColorStop(1, "#1a120c");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
+      }
+
+      ctx.save();
+      ctx.translate(-cam, 0);
+
+      if (images.ground) {
+        const gw = 512;
+        const gh = 128;
+        const start = Math.floor(cam / gw) * gw - gw;
+        for (let x = start; x < cam + C.VIEW_W + gw; x += gw - 28) {
+          ctx.drawImage(images.ground, x, C.GROUND_Y - 8, gw, gh);
+        }
+      } else {
+        ctx.fillStyle = "#5a3a24";
+        ctx.fillRect(cam, C.GROUND_Y, C.VIEW_W, C.VIEW_H - C.GROUND_Y);
+        ctx.fillStyle = "#c4a06a";
+        ctx.fillRect(cam, C.GROUND_Y, C.VIEW_W, 8);
+      }
+
+      const level = state.level;
+      for (const r of level.rocks) {
+        if (images.rock) ctx.drawImage(images.rock, r.x, r.y, r.w, r.h);
+        else {
+          ctx.fillStyle = "#8a8074";
+          ctx.beginPath();
+          ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      for (const w of level.woods) {
+        if (images.wood) ctx.drawImage(images.wood, w.x, w.y, w.w, w.h);
+        else {
+          ctx.fillStyle = "#8a5a32";
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+        }
+      }
+      for (const s of level.spiders) {
+        const p = spiderPos(s);
+        if (s.kind === "hang") {
+          ctx.strokeStyle = "#d8c8a8";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(s.cx, 80);
+          ctx.lineTo(p.x, p.y - 20);
+          ctx.stroke();
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (s.kind === "hang") ctx.rotate(Math.sin(state.time / s.period * Math.PI * 2) * 0.1);
+        if (images.spider) ctx.drawImage(images.spider, -s.dw / 2, -s.dh / 2, s.dw, s.dh);
+        else {
+          ctx.fillStyle = "#7a4ea3";
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      const t = level.treasure;
+      const bob = Math.sin(state.time / 1.4 * Math.PI * 2) * 6;
+      const tw = state.mode === "win" ? t.w * 1.12 : t.w;
+      const th = state.mode === "win" ? t.h * 1.12 : t.h;
+      if (images.treasure) ctx.drawImage(images.treasure, t.x + (t.w - tw) / 2, t.y + bob + (t.h - th), tw, th);
+      else {
+        ctx.fillStyle = "#f0d27a";
+        ctx.fillRect(t.x, t.y + bob, t.w, t.h);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = state.time * 1.6 + i * Math.PI / 3;
+        ctx.fillStyle = "rgba(240,210,122,0.9)";
+        ctx.beginPath();
+        ctx.arc(t.x + t.w / 2 + Math.cos(a) * 46, t.y + 30 + bob + Math.sin(a) * 28, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const h = state.hero;
+      const blink = state.invuln > 0 && Math.floor(state.invuln / 0.1) % 2 === 0;
+      if (!blink) {
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.scale(h.face, 1);
+        let sx = 1;
+        let sy = h.squash;
+        if (h.crouch && h.onGround) {
+          sx = 1.06;
+          sy = C.CROUCH_SCALE_Y;
+        }
+        if (h.state === "idle") ctx.translate(0, Math.sin(h.anim / 1.2 * Math.PI * 2) * 3);
+        if (h.state === "walk") ctx.rotate(Math.sin(h.anim / 0.28 * Math.PI * 2) * 5 * Math.PI / 180);
+        if (state.mode === "fail") {
+          ctx.rotate(80 * Math.PI / 180);
+          ctx.translate(0, 12);
+        }
+        if (state.mode === "win") ctx.translate(0, -Math.abs(Math.sin(state.winPulse / 0.45 * Math.PI * 2)) * 18);
+        ctx.scale(sx, sy);
+        if (images.hero) ctx.drawImage(images.hero, -48, -140, 96, 140);
+        else drawFallbackHero({ x: 0, y: 0, face: 1, crouch: false, onGround: true });
+        ctx.restore();
+      }
+
+      for (const p of state.particles) {
+        ctx.fillStyle = "rgba(196,160,106," + Math.max(0, p.life / 0.35) + ")";
+        ctx.fillRect(p.x, p.y, 6, 6);
+      }
+      for (const p of state.sparks) {
+        ctx.fillStyle = "rgba(240,210,122," + Math.max(0, p.life / 0.25) + ")";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      let dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      if (dt > 0.1) dt = 0.1;
+      acc += dt;
+      while (acc >= C.STEP) {
+        update(C.STEP);
+        acc -= C.STEP;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function setAction(name, down) {
+      if (name === "left") keys.left = down;
+      if (name === "right") keys.right = down;
+      if (name === "crouch") keys.crouch = down;
+      if (name === "jump" && down) tryJump();
+    }
+
+    function bindHold(btn, name) {
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, name);
+        btn.classList.add("held");
+        setAction(name, true);
+      });
+      const end = (e) => {
+        if (pointers.get(e.pointerId) === name) {
+          pointers.delete(e.pointerId);
+          btn.classList.remove("held");
+          const still = [...pointers.values()].includes(name);
+          if (!still) setAction(name, false);
+        }
+      };
+      btn.addEventListener("pointerup", end);
+      btn.addEventListener("pointercancel", end);
+      btn.addEventListener("lostpointercapture", end);
+    }
+
+    bindHold(document.getElementById("btn-left"), "left");
+    bindHold(document.getElementById("btn-right"), "right");
+    bindHold(document.getElementById("btn-jump"), "jump");
+    bindHold(document.getElementById("btn-crouch"), "crouch");
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "a", "d", "w", "s"].includes(k) || e.key === " ") {
+        e.preventDefault();
+      }
+      if (e.repeat) return;
+      if (k === "arrowleft" || k === "a") keys.left = true;
+      if (k === "arrowright" || k === "d") keys.right = true;
+      if (k === "arrowdown" || k === "s") keys.crouch = true;
+      if (k === "arrowup" || k === "w" || k === " ") {
+        if ((state.mode === "fail" || state.mode === "win") && dialogLock <= 0) resetGame();
+        else tryJump();
+      }
+      if (k === "enter" && (state.mode === "fail" || state.mode === "win") && dialogLock <= 0) resetGame();
+    });
+    window.addEventListener("keyup", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "arrowleft" || k === "a") keys.left = false;
+      if (k === "arrowright" || k === "d") keys.right = false;
+      if (k === "arrowdown" || k === "s") keys.crouch = false;
+    });
+
+    function clearInput() {
+      keys.left = keys.right = keys.crouch = false;
+      pointers.clear();
+      document.querySelectorAll(".ctrl").forEach((b) => b.classList.remove("held"));
+    }
+    window.addEventListener("blur", () => { paused = true; clearInput(); lastTs = 0; acc = 0; });
+    window.addEventListener("focus", () => { paused = false; lastTs = 0; acc = 0; });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { paused = true; clearInput(); }
+      else { paused = false; lastTs = 0; acc = 0; }
+    });
+
+    againBtn.addEventListener("click", () => {
+      if (dialogLock > 0) return;
+      resetGame();
+    });
+    overlayEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+
+    loadImages().then(() => {
+      resetGame();
+      requestAnimationFrame(loop);
+    });
+  </script>
+</body>
+</html>
