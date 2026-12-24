@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>地下迷宫闯关</title>
+  <style>
+    :root {
+      --c-bg: #1b1410;
+      --c-primary: #e0a045;
+      --c-primary-dark: #9a6420;
+      --c-accent: #f2d48a;
+      --c-panel: #3a2a22;
+      --c-text: #fff6e8;
+      --c-danger: #d64545;
+      --font: "Microsoft YaHei", "PingFang SC", sans-serif;
+      --radius: 16px;
+      --border: 3px solid #f2d48a;
+      --shadow: 0 6px 0 #9a6420;
+      --btn-size: 68px;
+      --gap: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--c-bg);
+      color: var(--c-text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    #app {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      padding-bottom: calc(12px + env(safe-area-inset-bottom));
+      gap: var(--gap);
+    }
+    #stage-wrap {
+      position: relative;
+      width: min(100vw - 24px, calc((100dvh - 180px) * 1280 / 720));
+      aspect-ratio: 1280 / 720;
+      background: #000;
+      border: var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    #hud {
+      position: absolute;
+      left: 12px;
+      top: 10px;
+      display: flex;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .drop {
+      width: 28px;
+      height: 28px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: var(--c-danger);
+      border: 2px solid #fff6e8;
+    }
+    .drop.empty {
+      background: transparent;
+      border-color: #8a6a5a;
+    }
+    .drop.shake { animation: shake 0.3s; }
+    @keyframes shake {
+      25% { transform: rotate(-45deg) translateX(-3px); }
+      75% { transform: rotate(-45deg) translateX(3px); }
+    }
+    #hint {
+      position: absolute;
+      left: 50%;
+      top: 46px;
+      transform: translateX(-50%);
+      background: rgba(27, 20, 16, 0.92);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 20px;
+      max-width: 70%;
+      text-align: center;
+      z-index: 2;
+    }
+    #pause-btn {
+      position: absolute;
+      right: 12px;
+      top: 10px;
+    }
+    #controls {
+      display: flex;
+      justify-content: space-between;
+      width: min(100vw - 24px, 920px);
+      gap: 16px;
+      align-items: center;
+    }
+    .pad, .acts { display: grid; gap: 8px; }
+    .pad {
+      grid-template-columns: repeat(3, var(--btn-size));
+      grid-template-rows: repeat(2, var(--btn-size));
+    }
+    .acts { grid-template-columns: repeat(2, var(--btn-size)); }
+    button {
+      font-family: var(--font);
+      font-size: 20px;
+      color: var(--c-text);
+      background: var(--c-panel);
+      border: var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      min-width: var(--btn-size);
+      min-height: var(--btn-size);
+      cursor: pointer;
+    }
+    button:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--c-primary-dark); }
+    button:focus-visible { outline: 3px solid var(--c-accent); }
+    #up { grid-column: 2; }
+    #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; }
+    #right { grid-column: 3; grid-row: 2; }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    #overlay.show { display: flex; }
+    .dialog {
+      width: min(420px, 86%);
+      background: var(--c-panel);
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      text-align: center;
+      animation: pop 0.25s ease;
+      color: var(--c-text);
+    }
+    .dialog h2, .dialog p { color: var(--c-text); }
+    .dialog img { width: 100%; max-height: 220px; object-fit: contain; border-radius: 12px; margin-bottom: 10px; background: #2a1d16; }
+    .dialog h2 { margin: 0 0 8px; font-size: 32px; }
+    .dialog p { margin: 0 0 16px; font-size: 20px; }
+    .dialog button {
+      background: var(--c-primary);
+      color: #2a1a10;
+      min-width: 180px;
+    }
+    @keyframes pop {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    @media (max-width: 700px) {
+      #stage-wrap { width: min(100vw - 16px, calc((100dvh - 220px) * 1280 / 720)); }
+      #hint { font-size: 14px; top: 42px; max-width: 62%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .drop.shake, .dialog { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <canvas id="game" width="1280" height="720"></canvas>
+      <div id="hud"></div>
+      <div id="hint">看障碍在地上还是头顶：地上按跳，头顶按蹲</div>
+      <button id="pause-btn" type="button">暂停</button>
+      <div id="overlay">
+        <div class="dialog">
+          <img id="end-pic" alt="" />
+          <h2 id="end-title"></h2>
+          <p id="end-text"></p>
+          <button id="again" type="button">再玩一次</button>
+        </div>
+      </div>
+    </div>
+    <div id="controls">
+      <div class="pad">
+        <button id="up" type="button">上</button>
+        <button id="left" type="button">左</button>
+        <button id="down" type="button">下</button>
+        <button id="right" type="button">右</button>
+      </div>
+      <div class="acts">
+        <button id="jump" type="button">跳</button>
+        <button id="crouch" type="button">蹲</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const C = {
+      VIEW_W: 1280, VIEW_H: 720, TILE: 64, COLS: 16, ROWS: 9,
+      MAP_X: 128, MAP_Y: 88, HERO_DRAW: 56, HERO_BOX: 28, CROUCH_BOX_H: 20,
+      SPEED: 140, CROUCH_SPEED: 84, JUMP_TIME: 0.70, JUMP_LIFT: 10,
+      MAX_HP: 5, HIT_DAMAGE: 1, INVULN: 1.2, HURT_BLINK: 0.1
+    };
+    const MAP = [
+      "################",
+      "#S.L.#.........#",
+      "#.##.#.#######.#",
+      "#.#..#.#H..H...#",
+      "#.#.##.#.#####.#",
+      "#.#..L.L.#....L#",
+      "#.#.######.###.#",
+      "#...#.....H...T#",
+      "################"
+    ];
+    const OBSTACLES = {
+      "3,1": { kind: "rock", height: "low" },
+      "5,5": { kind: "wood", height: "low" },
+      "7,5": { kind: "spider", height: "low" },
+      "8,3": { kind: "wood", height: "high" },
+      "11,3": { kind: "rock", height: "high" },
+      "14,5": { kind: "rock", height: "low" },
+      "10,7": { kind: "spider", height: "high" }
+    };
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const hud = document.getElementById("hud");
+    const hint = document.getElementById("hint");
+    const overlay = document.getElementById("overlay");
+    const keys = new Set();
+    const images = {};
+    const files = {
+      bg: "assets/maze-bg.jpg", floor: "assets/floor.png", wall: "assets/wall.png",
+      idle: "assets/hero-idle.png", walk: "assets/hero-walk.png", jump: "assets/hero-jump.png",
+      crouch: "assets/hero-crouch.png", hurt: "assets/hero-hurt.png", win: "assets/hero-win.png",
+      dead: "assets/hero-dead.png", treasure: "assets/treasure.png", victory: "assets/victory.jpg",
+      "rock-low": "assets/rock-low.png", "rock-high": "assets/rock-high.png",
+      "wood-low": "assets/wood-low.png", "wood-high": "assets/wood-high.png",
+      "spider-low": "assets/spider-low.png", "spider-high": "assets/spider-high.png"
+    };
+
+    let state, lastTs, acc, hintTimer, endedAt;
+
+    function loadImages() {
+      return Promise.all(Object.entries(files).map(([k, src]) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { images[k] = img; resolve(); };
+        img.onerror = () => { images[k] = null; resolve(); };
+        img.src = src;
+      })));
+    }
+
+    function cellCenter(c, r) {
+      return { x: C.MAP_X + c * C.TILE + C.TILE / 2, y: C.MAP_Y + r * C.TILE + C.TILE / 2 };
+    }
+    function tileAt(x, y) {
+      const c = Math.floor((x - C.MAP_X) / C.TILE);
+      const r = Math.floor((y - C.MAP_Y) / C.TILE);
+      return { c, r, ch: (MAP[r] && MAP[r][c]) || "#" };
+    }
+    function isWall(c, r) {
+      return r < 0 || c < 0 || r >= C.ROWS || c >= C.COLS || MAP[r][c] === "#";
+    }
+
+    function resetGame() {
+      const start = cellCenter(1, 1);
+      state = {
+        mode: "play",
+        x: start.x, y: start.y,
+        hp: C.MAX_HP,
+        facing: 0,
+        jumpT: 0, jumpBuf: 0,
+        crouch: false,
+        hurtT: 0, invuln: 0,
+        lastSafe: { x: start.x, y: start.y },
+        cleared: {},
+        time: 0,
+        moved: false
+      };
+      hint.style.display = "block";
+      hintTimer = 6;
+      overlay.classList.remove("show");
+      endedAt = 0;
+      drawHud();
+    }
+
+    function drawHud() {
+      hud.innerHTML = "";
+      for (let i = 0; i < C.MAX_HP; i++) {
+        const d = document.createElement("div");
+        d.className = "drop" + (i < state.hp ? "" : " empty") + (state.invuln > 0 && i === state.hp ? " shake" : "");
+        hud.appendChild(d);
+      }
+    }
+
+    function heroBox() {
+      const w = C.HERO_BOX;
+      const h = state.crouch && state.jumpT <= 0 ? C.CROUCH_BOX_H : C.HERO_BOX;
+      return { x: state.x - w / 2, y: state.y - h / 2, w, h };
+    }
+    function overlaps(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+    function blocked(nx, ny) {
+      const box = { x: nx - C.HERO_BOX / 2, y: ny - C.HERO_BOX / 2, w: C.HERO_BOX, h: state.crouch ? C.CROUCH_BOX_H : C.HERO_BOX };
+      const minC = Math.floor((box.x - C.MAP_X) / C.TILE);
+      const maxC = Math.floor((box.x + box.w - 1 - C.MAP_X) / C.TILE);
+      const minR = Math.floor((box.y - C.MAP_Y) / C.TILE);
+      const maxR = Math.floor((box.y + box.h - 1 - C.MAP_Y) / C.TILE);
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (isWall(c, r)) return true;
+        }
+      }
+      return false;
+    }
+
+    function tryMove(dx, dy, dt) {
+      const speed = state.crouch && state.jumpT <= 0 ? C.CROUCH_SPEED : C.SPEED;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = state.x + (dx / len) * speed * dt;
+      const ny = state.y + (dy / len) * speed * dt;
+      if (!blocked(nx, state.y)) state.x = nx;
+      if (!blocked(state.x, ny)) state.y = ny;
+      if (dx || dy) {
+        state.facing = Math.atan2(dy, dx) - Math.PI / 2;
+        state.moved = true;
+      }
+    }
+
+    function obstacleBox(c, r, height) {
+      const size = height === "high" ? 48 : 36;
+      const p = cellCenter(c, r);
+      return { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size };
+    }
+
+    function checkHazards() {
+      if (state.invuln > 0 || state.mode !== "play") return;
+      const box = heroBox();
+      const touching = {};
+      for (const [key, ob] of Object.entries(OBSTACLES)) {
+        const [c, r] = key.split(",").map(Number);
+        if (!overlaps(box, obstacleBox(c, r, ob.height))) continue;
+        touching[key] = true;
+        const safe = (ob.height === "low" && state.jumpT > 0) || (ob.height === "high" && state.crouch && state.jumpT <= 0);
+        if (safe) state.cleared[key] = true;
+        if (!safe && !state.cleared[key]) {
+          state.hp -= C.HIT_DAMAGE;
+          state.invuln = C.INVULN;
+          state.hurtT = C.INVULN;
+          state.x = state.lastSafe.x;
+          state.y = state.lastSafe.y;
+          state.cleared = {};
+          drawHud();
+          if (state.hp <= 0) endGame(false);
+          return;
+        }
+      }
+      Object.keys(state.cleared).forEach((key) => { if (!touching[key]) delete state.cleared[key]; });
+      const t = tileAt(state.x, state.y);
+      if (!OBSTACLES[t.c + "," + t.r]) state.lastSafe = { x: cellCenter(t.c, t.r).x, y: cellCenter(t.c, t.r).y };
+      if (t.ch === "T") endGame(true);
+    }
+
+    function endGame(won) {
+      state.mode = won ? "win" : "lose";
+      endedAt = performance.now();
+      document.getElementById("end-title").textContent = won ? "拿到宝藏，你赢了" : "血掉光了";
+      document.getElementById("end-text").textContent = won ? "壮汉闯过了地下迷宫。" : "再试一次，看清障碍在地上还是头顶。";
+      const pic = document.getElementById("end-pic");
+      pic.src = won ? "assets/victory.jpg" : "assets/hero-dead.png";
+      pic.style.display = "block";
+      overlay.classList.add("show");
+    }
+
+    function update(dt) {
+      if (state.mode !== "play") return;
+      state.time += dt;
+      if (hintTimer > 0) {
+        hintTimer -= dt;
+        if (hintTimer <= 0 || state.moved) hint.style.display = "none";
+      }
+      if (state.jumpBuf > 0) state.jumpBuf -= dt;
+      if (state.jumpT > 0) state.jumpT -= dt;
+      if (state.hurtT > 0) state.hurtT -= dt;
+      if (state.invuln > 0) state.invuln -= dt;
+      if (state.jumpT <= 0 && state.jumpBuf > 0 && !state.crouch) {
+        state.jumpT = C.JUMP_TIME;
+        state.jumpBuf = 0;
+      }
+      let dx = 0, dy = 0;
+      if (keys.has("up")) dy -= 1;
+      if (keys.has("down")) dy += 1;
+      if (keys.has("left")) dx -= 1;
+      if (keys.has("right")) dx += 1;
+      if (dx || dy) tryMove(dx, dy, dt);
+      checkHazards();
+    }
+
+    function drawImageOr(key, x, y, w, h, fallback) {
+      const img = images[key];
+      if (img) ctx.drawImage(img, x, y, w, h);
+      else fallback();
+    }
+
+    function draw() {
+      ctx.fillStyle = "#1b1410";
+      ctx.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
+      if (images.bg) ctx.drawImage(images.bg, C.MAP_X, C.MAP_Y, C.COLS * C.TILE, C.ROWS * C.TILE);
+      for (let r = 0; r < C.ROWS; r++) {
+        for (let c = 0; c < C.COLS; c++) {
+          const x = C.MAP_X + c * C.TILE;
+          const y = C.MAP_Y + r * C.TILE;
+          if (MAP[r][c] === "#") {
+            drawImageOr("wall", x, y, C.TILE, C.TILE, () => { ctx.fillStyle = "#3a2a22"; ctx.fillRect(x, y, C.TILE, C.TILE); });
+          } else {
+            drawImageOr("floor", x, y, C.TILE, C.TILE, () => { ctx.fillStyle = "#8a6238"; ctx.fillRect(x + 1, y + 1, C.TILE - 2, C.TILE - 2); });
+          }
+        }
+      }
+      for (const [key, ob] of Object.entries(OBSTACLES)) {
+        const [c, r] = key.split(",").map(Number);
+        const p = cellCenter(c, r);
+        const size = ob.height === "high" ? 60 : 44;
+        const bob = ob.kind === "spider" ? Math.sin(state.time * 7.8) * 2 : 0;
+        drawImageOr(ob.kind + "-" + ob.height, p.x - size / 2, p.y - size / 2 + bob, size, size, () => {
+          ctx.fillStyle = ob.height === "high" ? "#777" : "#555";
+          ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
+        });
+      }
+      const tp = cellCenter(14, 7);
+      const tbob = Math.sin(state.time * 6.28) * 3;
+      drawImageOr("treasure", tp.x - 22, tp.y - 22 + tbob, 44, 44, () => {
+        ctx.fillStyle = "#e0a045"; ctx.fillRect(tp.x - 16, tp.y - 16, 32, 32);
+      });
+
+      let sprite = "idle";
+      if (state.mode === "win") sprite = "win";
+      else if (state.mode === "lose") sprite = "dead";
+      else if (state.hurtT > 0) sprite = "hurt";
+      else if (state.jumpT > 0) sprite = "jump";
+      else if (state.crouch) sprite = "crouch";
+      else if (keys.has("up") || keys.has("down") || keys.has("left") || keys.has("right")) sprite = "walk";
+
+      const blink = state.invuln > 0 && Math.floor(state.time / C.HURT_BLINK) % 2 === 0;
+      if (!blink) {
+        ctx.save();
+        const lift = state.jumpT > 0 ? -C.JUMP_LIFT * Math.sin((1 - state.jumpT / C.JUMP_TIME) * Math.PI) : 0;
+        const idleBob = sprite === "idle" ? Math.sin(state.time * 5.2) * 2 : 0;
+        ctx.translate(state.x, state.y + lift + idleBob);
+        ctx.rotate(state.facing);
+        const scale = state.mode === "win" ? 1.08 : 1;
+        drawImageOr(sprite, -C.HERO_DRAW / 2 * scale, -C.HERO_DRAW / 2 * scale, C.HERO_DRAW * scale, C.HERO_DRAW * scale, () => {
+          ctx.fillStyle = "#f2d48a";
+          ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.restore();
+      }
+      if (state.mode === "lose") {
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
+      }
+    }
+
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      let dt = Math.min(0.1, (ts - lastTs) / 1000);
+      lastTs = ts;
+      acc += dt;
+      while (acc >= 1 / 60) { update(1 / 60); acc -= 1 / 60; }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function setKey(name, on) {
+      if (on) keys.add(name); else keys.delete(name);
+    }
+    function bindHold(id, name) {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); setKey(name, true); };
+      const off = (e) => { e.preventDefault(); setKey(name, false); };
+      el.addEventListener("pointerdown", on);
+      el.addEventListener("pointerup", off);
+      el.addEventListener("pointercancel", off);
+      el.addEventListener("pointerleave", off);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Shift"].includes(e.key)) e.preventDefault();
+      if (state.mode !== "play") return;
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") setKey("up", true);
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") setKey("down", true);
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") setKey("left", true);
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") setKey("right", true);
+      if (e.key === "Shift" || e.key === "k" || e.key === "K") state.crouch = true;
+      if ((e.key === " " || e.key === "j" || e.key === "J") && !e.repeat) state.jumpBuf = 0.10;
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") setKey("up", false);
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") setKey("down", false);
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") setKey("left", false);
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") setKey("right", false);
+      if (e.key === "Shift" || e.key === "k" || e.key === "K") state.crouch = false;
+    });
+    window.addEventListener("blur", () => { keys.clear(); state.crouch = false; });
+
+    bindHold("up", "up"); bindHold("down", "down"); bindHold("left", "left"); bindHold("right", "right");
+    document.getElementById("jump").addEventListener("pointerdown", (e) => { e.preventDefault(); if (state.mode === "play") state.jumpBuf = 0.10; });
+    const crouchBtn = document.getElementById("crouch");
+    crouchBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); state.crouch = true; });
+    crouchBtn.addEventListener("pointerup", () => { state.crouch = false; });
+    crouchBtn.addEventListener("pointercancel", () => { state.crouch = false; });
+    document.getElementById("pause-btn").addEventListener("click", () => {
+      if (state.mode === "play") { state.mode = "pause"; document.getElementById("pause-btn").textContent = "继续"; }
+      else if (state.mode === "pause") { state.mode = "play"; document.getElementById("pause-btn").textContent = "暂停"; }
+    });
+    document.getElementById("again").addEventListener("click", () => {
+      if (performance.now() - endedAt < 250) return;
+      resetGame();
+    });
+
+    window.getMazeState = () => ({
+      mode: state.mode, x: state.x, y: state.y, hp: state.hp,
+      jumpT: state.jumpT, crouch: state.crouch, invuln: state.invuln
+    });
+
+    loadImages().then(() => {
+      resetGame();
+      acc = 0;
+      requestAnimationFrame(loop);
+    });
+  </script>
+</body>
+</html>

@@ -7,6 +7,7 @@ createApp({
       loading: true,
       error: "",
       query: "",
+      flipped: {},
       playGame: null,
       memoryGame: null,
       memoryHtml: "",
@@ -45,9 +46,35 @@ createApp({
         this.loading = false;
       }
     },
-    openPlay(game) {
-      if (!game.playable) return;
-      this.playGame = game;
+    isFlipped(game) {
+      return Boolean(this.flipped[game.id]);
+    },
+    flipCard(game) {
+      this.flipped = { ...this.flipped, [game.id]: !this.flipped[game.id] };
+    },
+    detailOf(game) {
+      return game.detail || game.intro || { story: game.summary || "" };
+    },
+    versionsOf(game) {
+      const items = (game.versions || []).map((entry) => ({
+        version: entry.version || entry.id,
+        play_url: entry.play_url,
+        latest: Boolean(entry.latest),
+      })).filter((entry) => entry.version && entry.play_url);
+      if (items.length) return items;
+      if (game.playable && game.version) {
+        return [{ version: game.version, play_url: game.play_url, latest: true }];
+      }
+      return [];
+    },
+    openPlay(game, versionItem) {
+      const item = versionItem || this.versionsOf(game).find((entry) => entry.latest) || this.versionsOf(game)[0];
+      if (!item || !item.play_url) return;
+      this.playGame = {
+        ...game,
+        version: item.version,
+        play_url: item.play_url,
+      };
       this.$nextTick(() => {
         const frame = this.$refs.playFrame;
         if (frame) frame.focus();
@@ -139,7 +166,7 @@ createApp({
       <header class="hero">
         <div class="hero-badge">小小造梦局</div>
         <h1>Jeffrey的游戏博物馆</h1>
-        <p class="hero-lead">每一张卡片，都是一次做好的小冒险。点开就能玩，也能看看当时怎么想出来的。</p>
+        <p class="hero-lead">每一张卡片，都是一次做好的小冒险。点开就能玩，点卡片还能翻面看介绍和不同版本。</p>
         <div class="hero-tools">
           <label class="search">
             <span>找一找</span>
@@ -158,7 +185,7 @@ createApp({
         <p v-else-if="error" class="hint error">{{ error }}</p>
         <p v-else-if="!visibleGames.length" class="hint">这里还没有游戏。做好一个新游戏后，卡片会自己出现。</p>
 
-        <article v-for="game in visibleGames" :key="game.id" class="card">
+        <article v-for="game in visibleGames" :key="game.id" class="card" :class="{ flipped: isFlipped(game) }">
           <button
             class="manage-icon"
             type="button"
@@ -172,21 +199,62 @@ createApp({
               <circle cx="12" cy="19" r="1.8" />
             </svg>
           </button>
-          <button class="cover" type="button" :disabled="!game.playable" @click="openPlay(game)">
-            <img :src="game.cover_url || ''" :alt="game.name + ' 的截图'" />
-            <span class="cover-play" v-if="game.playable">点我试玩</span>
-            <span class="cover-play wait" v-else>还在制作</span>
-          </button>
-          <div class="card-body">
-            <div class="card-top">
-              <h2>{{ game.name }}</h2>
-              <span class="tag">{{ game.status }}</span>
+          <div class="card-inner">
+            <div
+              class="card-face card-front"
+              role="button"
+              tabindex="0"
+              :aria-pressed="isFlipped(game)"
+              :aria-hidden="isFlipped(game)"
+              :aria-label="game.name + '，点一下翻到背面'"
+              @click="flipCard(game)"
+              @keydown.enter.prevent="flipCard(game)"
+              @keydown.space.prevent="flipCard(game)"
+            >
+              <div class="cover">
+                <img :src="game.cover_url || ''" :alt="game.name + ' 的截图'" />
+                <span class="cover-play" v-if="game.playable" @click.stop="openPlay(game)">点我试玩</span>
+                <span class="cover-play wait" v-else>还在制作</span>
+              </div>
+              <div class="card-body">
+                <div class="card-top">
+                  <h2>{{ game.name }}</h2>
+                  <span class="tag">{{ game.status }}</span>
+                </div>
+                <p class="time">{{ game.created_at }} · {{ game.version || '尚无版本' }}</p>
+                <p class="summary">{{ game.summary }}</p>
+                <div class="card-actions" @click.stop>
+                  <button class="play-btn" type="button" :disabled="!game.playable" @click="openPlay(game)">开始玩</button>
+                  <button class="memory-btn" type="button" @click="openMemory(game)">看创作记录</button>
+                </div>
+              </div>
             </div>
-            <p class="time">{{ game.created_at }} · {{ game.version || '尚无版本' }}</p>
-            <p class="summary">{{ game.summary }}</p>
-            <div class="card-actions">
-              <button class="play-btn" type="button" :disabled="!game.playable" @click="openPlay(game)">开始玩</button>
-              <button class="memory-btn" type="button" @click="openMemory(game)">看创作记录</button>
+
+            <div class="card-face card-back" :aria-hidden="!isFlipped(game)" @click="flipCard(game)">
+              <div class="back-head">
+                <strong>{{ game.name }}</strong>
+                <span>{{ game.created_at }}</span>
+              </div>
+              <div class="back-body">
+                <p class="back-story">{{ detailOf(game).story }}</p>
+                <p v-if="detailOf(game).goal"><b>怎么赢</b>{{ detailOf(game).goal }}</p>
+                <p v-if="detailOf(game).controls"><b>怎么玩</b>{{ detailOf(game).controls }}</p>
+                <p v-if="detailOf(game).rules"><b>要注意</b>{{ detailOf(game).rules }}</p>
+                <p v-if="detailOf(game).tip"><b>小提示</b>{{ detailOf(game).tip }}</p>
+              </div>
+              <div class="back-versions" @click.stop>
+                <span>选一版来玩</span>
+                <button
+                  v-for="item in versionsOf(game)"
+                  :key="item.version"
+                  class="version-link"
+                  type="button"
+                  @click="openPlay(game, item)"
+                >
+                  {{ item.version }}{{ item.latest ? ' · 最新' : '' }}
+                </button>
+                <p v-if="!versionsOf(game).length" class="back-wait">这一张还在制作，做好就能玩。</p>
+              </div>
             </div>
           </div>
         </article>

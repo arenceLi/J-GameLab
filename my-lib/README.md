@@ -16,18 +16,21 @@ powershell -File my-lib/start.ps1
 
 本机已有 Python、FastAPI 和 uvicorn 时可直接运行。页面使用本地 Vue 文件，不需要再装 Node 工程。
 
-可选：服务启动后运行下面命令，给卡片补一张真实试玩截图。
+卡片画面读取各游戏当前版本目录里的 `screenshot.png`。试玩验收后，截图应保存在例如 `games/G-20261223-135838/v03/screenshot.png`。
+
+可选：服务启动后运行下面命令，给还没有截图的最新版本补一张试玩画面。
 
 ```powershell
 python my-lib/backend/tools/capture_covers.py
 ```
 
-截图保存在 `my-lib/data/covers/`，不会改游戏文件夹。
+截图写入对应游戏的版本文件夹，不另存到 `my-lib/data/covers/`。
 
 ## 页面能做什么
 
 - 卡片展示游戏名称、时间、截图、简单说明。简介最多两行，多出的文字用省略号收起
-- 点「开始玩」弹出大窗口试玩该作品文件夹里版本号最大、且带 `index.html` 的一版
+- 点卡片会翻面。背面有具体介绍，以及各个版本的试玩入口
+- 点「开始玩」弹出大窗口，默认试玩版本号最大、且带 `index.html` 的一版
 - 点「看创作记录」查看该作品的 `memory.md`
 - 卡片右上角的小圆点可以打开管理，编辑展厅里显示的名称
 - 删除要先确认，再输入家长口令。口令正确后会删除 `games/` 里对应的原始文件夹
@@ -43,7 +46,6 @@ my-lib/
     modules/play/        试玩静态文件
     modules/manage/      改名与删除
   frontend/              Vue 页面
-  data/covers/           可选截图缓存
   data/names.json        展厅里改过的显示名称
 ```
 

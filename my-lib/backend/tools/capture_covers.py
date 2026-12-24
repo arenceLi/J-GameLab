@@ -1,4 +1,4 @@
-"""Capture a cover screenshot for each playable game. Optional helper."""
+"""Capture a play screenshot into each game's latest version folder."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-COVERS = ROOT / "data" / "covers"
+GAMES = ROOT.parent / "games"
 BASE = "http://127.0.0.1:8765"
 
 
@@ -19,7 +19,6 @@ def main() -> int:
         print("playwright unavailable")
         return 1
 
-    COVERS.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(f"{BASE}/api/games") as response:
         payload = json.loads(response.read().decode("utf-8"))
 
@@ -37,12 +36,16 @@ def main() -> int:
         for game in games:
             url = BASE + game["play_url"]
             version = game.get("version") or "latest"
-            target = COVERS / f"{game['id']}-{version}.png"
+            version_dir = GAMES / game["id"] / version
+            if not version_dir.is_dir():
+                print(f"skip {game['id']}: missing {version}")
+                continue
+            target = version_dir / "screenshot.png"
             try:
                 page.goto(url, wait_until="domcontentloaded", timeout=15000)
                 page.wait_for_timeout(800)
                 page.screenshot(path=str(target), full_page=False)
-                print(f"captured {game['id']}")
+                print(f"captured {game['id']}/{version} -> {target}")
             except Exception as error:
                 print(f"skip {game['id']}: {error}")
         browser.close()

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>修车小店</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage-wrap">
+    <div id="stage">
+      <canvas id="game" width="1280" height="720"></canvas>
+      <div id="hud">
+        <div id="mistakes" aria-label="剩下的机会">
+          <span class="lamp on"></span>
+          <span class="lamp on"></span>
+          <span class="lamp on"></span>
+        </div>
+        <div id="level">第 1 辆车</div>
+        <button type="button" id="btn-turn">转到另一边</button>
+        <button type="button" id="btn-hint">提示</button>
+      </div>
+      <p id="guide">先看车子哪里不对，再把工具拖过去。</p>
+      <div id="hint-board" hidden></div>
+      <div id="toast" hidden></div>
+      <div id="tools"></div>
+      <div id="dialog" hidden>
+        <div class="panel">
+          <h1 id="dialog-title">这辆车修好啦</h1>
+          <p id="dialog-text">坏掉的地方都恢复了。</p>
+          <button type="button" id="btn-again">下一辆车</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

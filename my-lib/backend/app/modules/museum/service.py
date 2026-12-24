@@ -7,11 +7,18 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from app.config import COVERS_DIR, GAMES_DIR, NAMES_FILE, PARENT_DELETE_PIN
+from app.config import GAMES_DIR, NAMES_FILE, PARENT_DELETE_PIN
 from app.core.fs import is_game_id, is_version, read_text, safe_under
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
-COVER_NAMES = ("cover.png", "cover.jpg", "screenshot.png", "screenshot.jpg")
+SCREENSHOT_NAMES = (
+    "screenshot.png",
+    "screenshot.jpg",
+    "screenshot.jpeg",
+    "screenshot.webp",
+    "cover.png",
+    "cover.jpg",
+)
 ASSET_HINTS = (
     "bg",
     "background",
@@ -124,14 +131,28 @@ def save_name_overrides(data: dict[str, str]) -> None:
     NAMES_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def find_version_screenshot(version_dir: Path) -> Path | None:
+    if not version_dir.is_dir():
+        return None
+    for name in SCREENSHOT_NAMES:
+        candidate = version_dir / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def find_cover_file(game_id: str, game_dir: Path, version: str | None) -> Path | None:
+    versions = list_versions(game_dir)
+    search_versions: list[str] = []
     if version:
-        cached = COVERS_DIR / f"{game_id}-{version}.png"
-        if cached.exists():
-            return cached
-    cached = COVERS_DIR / f"{game_id}.png"
-    if cached.exists():
-        return cached
+        search_versions.append(version)
+    for item in reversed(versions):
+        if item not in search_versions:
+            search_versions.append(item)
+    for item in search_versions:
+        found = find_version_screenshot(game_dir / item)
+        if found:
+            return found
     search_roots = [game_dir]
     if version:
         search_roots.append(game_dir / version)
@@ -139,9 +160,9 @@ def find_cover_file(game_id: str, game_dir: Path, version: str | None) -> Path |
     for root in search_roots:
         if not root.exists():
             continue
-        for name in COVER_NAMES:
+        for name in SCREENSHOT_NAMES:
             candidate = root / name
-            if candidate.exists():
+            if candidate.is_file():
                 return candidate
     if version:
         assets = game_dir / version / "assets"
@@ -156,11 +177,47 @@ def find_cover_file(game_id: str, game_dir: Path, version: str | None) -> Path |
     return None
 
 
+def clean_blurb(text: str) -> str:
+    text = re.sub(r"^[\-\*\s]+", "", text or "", flags=re.M)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def game_detail(memory_text: str, summary: str) -> dict[str, str]:
+    story = table_value(memory_text, "故事背景") or section_text(memory_text, "故事梗概") or summary
+    goal = table_value(memory_text, "游戏目标") or section_text(memory_text, "胜利条件")
+    controls = table_value(memory_text, "操作方法") or section_text(memory_text, "操作方式")
+    rules = table_value(memory_text, "游戏规则") or section_text(memory_text, "失误之后")
+    tip = table_value(memory_text, "通关提示")
+    adventure = section_text(memory_text, "冒险经过")
+    return {
+        "story": clean_blurb(story) or summary,
+        "goal": clean_blurb(goal),
+        "controls": clean_blurb(controls),
+        "rules": clean_blurb(rules),
+        "tip": clean_blurb(tip),
+        "adventure": clean_blurb(adventure),
+    }
+
+
+def version_entries(game_id: str, versions: list[str]) -> list[dict]:
+    latest = versions[-1] if versions else ""
+    return [
+        {
+            "version": version,
+            "play_url": f"/play/{game_id}/{version}/index.html",
+            "latest": version == latest,
+        }
+        for version in reversed(versions)
+    ]
+
+
 def summarize_game(game_dir: Path) -> dict:
     game_id = game_dir.name
     memory_path = game_dir / "memory.md"
     memory_text = read_text(memory_path) if memory_path.exists() else ""
     fields = parse_memory_fields(memory_text) if memory_text else {}
+    versions = list_versions(game_dir)
     version = pick_latest_version(game_dir, memory_text)
     index_path = game_dir / version / "index.html" if version else None
     handbook_name = clean_name(table_value(memory_text, "游戏名称"))
@@ -186,7 +243,9 @@ def summarize_game(game_dir: Path) -> dict:
         "name": name,
         "created_at": parse_created_at(game_id, game_dir),
         "summary": story,
+        "detail": game_detail(memory_text, story),
         "version": version,
+        "versions": version_entries(game_id, versions),
         "status": status,
         "playable": playable,
         "has_memory": memory_path.exists(),
@@ -211,10 +270,16 @@ def cover_path(game_id: str) -> Path | None:
     game_dir = safe_under(GAMES_DIR, game_id)
     if not game_dir or not game_dir.is_dir():
         return None
-    memory_path = game_dir / "memory.md"
-    memory_text = read_text(memory_path) if memory_path.exists() else ""
     version = pick_latest_version(game_dir)
-    return find_cover_file(game_id, game_dir, version)
+    path = find_cover_file(game_id, game_dir, version)
+    if not path:
+        return None
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(GAMES_DIR.resolve())
+    except ValueError:
+        return None
+    return resolved
 
 
 def markdown_to_html(text: str) -> str:
@@ -318,7 +383,4 @@ def delete_game(game_id: str, password: str) -> bool:
     if game_id in overrides:
         overrides.pop(game_id)
         save_name_overrides(overrides)
-    if COVERS_DIR.exists():
-        for cover in COVERS_DIR.glob(f"{game_id}*.png"):
-            cover.unlink(missing_ok=True)
     return True
